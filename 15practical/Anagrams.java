@@ -1,108 +1,104 @@
 import java.io.*;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.util.*;
 
 public class Anagrams {
-    // signature: alphabetically sort the characters of a word.
+    // Helper method
     public static String signature(String word) {
         char[] chars = word.toCharArray();
         Arrays.sort(chars);
         return new String(chars);
     }
 
-    public static void main(String[] args) throws IOException {
-        if (args.length != 1) {
-            System.out.println("Usage: java Anagrams <inputfile>");
-            System.exit(1);
-        }
-
-        String inputFile = args[0];
+    public static void main(String[] args) {
+        String inputFile = args.length == 1 ? args[0] : "joyce1922_ulysses.text";
         System.out.println("Data file: " + inputFile);
 
-        //Read & clean the file
-        HashMap<String, Integer> D = new HashMap<>();
+        //Read data, clean it up, and separate into words 
+        Map<String, Integer> wordFrequencies = new HashMap<>();
 
-        BufferedReader reader = new BufferedReader(
-                new InputStreamReader(new FileInputStream(inputFile),
-                        StandardCharsets.ISO_8859_1));   // latin-1, like Python
-
-        String line;
-        int lineNumber = 0;
-        while ((line = reader.readLine()) != null) {
-            lineNumber++;
-            String[] words = line.split("\\s+");        // split on whitespace
-            for (String w : words) {
-                if (w.isEmpty()) continue;
-                // Strip leading/trailing punctuation but keep apostrophes
-                w = w.replaceAll("^[^a-zA-Z']+|[^a-zA-Z']+$", "");
-                w = w.toLowerCase();        
-                if (w.isEmpty()) continue;
-
-                D.merge(w, 1, Integer::sum);         
+        try (BufferedReader reader = new BufferedReader(new FileReader(inputFile))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String[] words = line.split("\\s+"); 
+                
+                for (String w : words) {
+                    // Clean up word but leave apostrophes, and make lowercase [cite: 48]
+                    w = w.replaceAll("^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$", "").toLowerCase();
+                    
+                    if (!w.isEmpty()) {
+                        wordFrequencies.put(w, wordFrequencies.getOrDefault(w, 0) + 1);
+                    }
+                }
             }
+        } catch (IOException e) {
+            System.out.println("Error reading file: " + e.getMessage());
+            return;
         }
-        reader.close();
-        System.out.printf("Lines read: %d | Unique words: %d%n", lineNumber, D.size());
 
-        //Build the anagram groups
-        HashMap<String, List<String>> A = new HashMap<>();
+        //Make signatures and collect words with the same signature 
+        Map<String, List<String>> anagramMap = new HashMap<>();
 
-        for (String w : D.keySet()) {
+        for (String w : wordFrequencies.keySet()) {
             String sig = signature(w);
-            A.computeIfAbsent(sig, k -> new ArrayList<>()).add(w);
-        }
-
-        //Print all anagram groups to stdout
-        System.out.println("\n── Anagram groups (signature : [words]) ──");
-        int groups = 0;
-        for (Map.Entry<String, List<String>> entry : A.entrySet()) {
-            if (entry.getValue().size() > 1) {
-                System.out.printf("%-20s : %s%n",
-                        entry.getKey(), entry.getValue());
-                groups++;
-            }
-        }
-        System.out.printf("%nTotal anagram groups found: %d%n", groups);
-
-        // Build all cyclic permutations & write temp file
-        List<String> anagramLines = new ArrayList<>();
-
-        for (List<String> group : A.values()) {
-            if (group.size() < 2) continue;
-
-            // Build initial line as space-joined words
-            String anagramList = String.join(" ", group);
-            anagramLines.add(anagramList + "\\\\");    // LaTeX line break
-
-            // Cyclic rotations
-            List<String> cycle = new ArrayList<>(group);
-            for (int r = 0; r < group.size() - 1; r++) {
-                String first = cycle.remove(0);
-                cycle.add(first);
-                anagramLines.add(String.join(" ", cycle) + "\\\\");
+            
+            if (!anagramMap.containsKey(sig)) {
+                List<String> list = new ArrayList<>();
+                list.add(w);
+                anagramMap.put(sig, list);
+            } else {
+                anagramMap.get(sig).add(w);
             }
         }
 
-        //Sort lines and write LaTeX output
-        Collections.sort(anagramLines, String.CASE_INSENSITIVE_ORDER);
+        //Create permutations of lists with length > 1
+        List<String> sortedAnagramLines = new ArrayList<>();
 
-        new File("latex").mkdirs();
-        PrintWriter texWriter = new PrintWriter(
-                new OutputStreamWriter(
-                        new FileOutputStream("latex/theAnagrams.tex"),
-                        StandardCharsets.UTF_8));
-
-        char letter = 'X';   // sentinel — guaranteed to differ from 'a'
-        for (String lemma : anagramLines) {
-            char initial = lemma.charAt(0);
-            if (Character.toLowerCase(initial) != Character.toLowerCase(letter)) {
-                letter = initial;
-                texWriter.printf("%n\\vspace{14pt}%n\\noindent\\textbf{\\Large %s}\\\\*[+12pt]%n",
-                        Character.toUpperCase(letter));
+        for (Map.Entry<String, List<String>> entry : anagramMap.entrySet()) {
+            List<String> anagrams = entry.getValue();
+            
+            if (anagrams.size() > 1) { // Anagrams are words whose lists are two or longer [cite: 51]
+                String anagramList = String.join(" ", anagrams);
+                sortedAnagramLines.add(anagramList + "\\\\");
+                
+                // Create permutations (rotations) of the anagram list
+                for (int i = 0; i < anagrams.size() - 1; i++) {
+                    int spaceIndex = anagramList.indexOf(' ');
+                    if (spaceIndex != -1) {
+                        anagramList = anagramList.substring(spaceIndex + 1) + " " + anagramList.substring(0, spaceIndex);
+                        sortedAnagramLines.add(anagramList + "\\\\");
+                    }
+                }
             }
-            texWriter.println(lemma);
         }
-        texWriter.close();
-        System.out.println("\nLaTeX output written to: latex/theAnagrams.tex");
+
+        //Sort the lines alphabetically in memory
+        Collections.sort(sortedAnagramLines);
+
+        //Produce a Dictionary of Anagrams for a LaTeX document 
+        File latexDir = new File("latex");
+        if (!latexDir.exists()) {
+            latexDir.mkdir();
+        }
+
+        try (PrintWriter texOut = new PrintWriter(new FileWriter("latex/theAnagrams.tex"))) {
+            char currentLetter = 'X';
+            
+            for (String lemma : sortedAnagramLines) {
+                if (lemma.isEmpty()) continue;
+                
+                char initial = lemma.charAt(0);
+                if (Character.toLowerCase(initial) != Character.toLowerCase(currentLetter)) {
+                    currentLetter = initial;
+                    texOut.println("\n\\vspace{14pt}\n\\noindent\\textbf{\\Large " 
+                            + Character.toUpperCase(initial) + "}\\\\*[+12pt]");
+                }
+                texOut.println(lemma);
+            }
+            System.out.println("Successfully generated latex/theAnagrams.tex!");
+        } catch (IOException e) {
+            System.out.println("Error writing LaTeX file: " + e.getMessage());
+        }
     }
 }
+

@@ -180,6 +180,34 @@ public class tryHeapsort {
 
         tryHeapsort heap1 = new tryHeapsort(words.length);
         tryHeapsort heap2 = new tryHeapsort(words.length);
+
+        //Bottom-Up build + sort
+        long start = System.currentTimeMillis();
+        heap1.buildUp(words);
+        long buildUpTime = System.currentTimeMillis() - start;
+
+        start = System.currentTimeMillis();
+        String[] sortedBottomUp = heap1.heapSort();
+        long sortUpTime = System.currentTimeMillis() - start;
+
+        //Top-Down build + sort
+        start = System.currentTimeMillis();
+        heap2.buildTopDown(words);
+        long buildDownTime = System.currentTimeMillis() - start;
+
+        start = System.currentTimeMillis();
+        String[] sortedTopDown = heap2.heapSort();
+        long sortDownTime = System.currentTimeMillis() - start;
+
+        //Display timings
+        System.out.println("\n========== TIMINGS ==========");
+        System.out.printf("Bottom-Up build time : %d ms%n", buildUpTime);
+        System.out.printf("Top-Down build time  : %d ms%n", buildDownTime);
+        System.out.printf("Sort time (shared)   : bottom-up heap -> %d ms  |  top-down heap -> %d ms%n",
+                          sortUpTime, sortDownTime);
+        System.out.printf("Total bottom-up      : %d ms%n", buildUpTime + sortUpTime);
+        System.out.printf("Total top-down       : %d ms%n", buildDownTime + sortDownTime);
+        System.out.println("==============================");
     }
 
 
